@@ -353,12 +353,14 @@ const Orders = () => {
     // First get order items to restore stock
     const items = await loadOrderItems(id);
     
-    // Restore stock for all items
+    // Restore stock for all items (in pieces: quantity * multiplier)
     for (const item of items) {
+      const multiplier = getDescriptionMultiplier(item.product_description);
+      const piecesToRestore = item.quantity * multiplier;
       const { data: product } = await supabase.from('products').select('stock_quantity').eq('id', item.product_id).single();
       if (product) {
         await supabase.from('products').update({
-          stock_quantity: product.stock_quantity + item.quantity
+          stock_quantity: product.stock_quantity + piecesToRestore
         }).eq('id', item.product_id);
       }
     }
@@ -392,11 +394,7 @@ const Orders = () => {
       return;
     }
 
-    // Deduct stock
-    await supabase.from('products').update({
-      stock_quantity: product.stock_quantity - 1
-    }).eq('id', product.id);
-
+    // Insert order item (deduct_stock_trigger in DB automatically deducts quantity * multiplier)
     const { error } = await supabase.from('order_items').insert({
       order_id: selectedOrder.id,
       product_id: product.id,
@@ -410,17 +408,15 @@ const Orders = () => {
 
     if (error) {
       toast.error('فشل في إضافة المنتج');
-      // Restore stock on failure
-      await supabase.from('products').update({
-        stock_quantity: product.stock_quantity
-      }).eq('id', product.id);
     } else {
       toast.success('تم إضافة المنتج');
-      if (product.stock_quantity - 1 <= 10) {
+      const multiplier = getDescriptionMultiplier(product.description);
+      const newStock = product.stock_quantity - multiplier;
+      if (newStock <= 10) {
         sendStockAlertTelegram({
           code: product.code,
           name: product.name,
-          stock_quantity: product.stock_quantity - 1,
+          stock_quantity: newStock,
         });
       }
       const items = await loadOrderItems(selectedOrder.id);
@@ -453,12 +449,14 @@ const Orders = () => {
     if (error) {
       toast.error('فشل في حذف المنتج');
     } else {
-      // Restore stock
+      // Restore stock (in pieces: quantity * multiplier)
       if (itemToRemove) {
+        const multiplier = getDescriptionMultiplier(itemToRemove.product_description);
+        const piecesToRestore = itemToRemove.quantity * multiplier;
         const { data: product } = await supabase.from('products').select('stock_quantity').eq('id', itemToRemove.product_id).single();
         if (product) {
           await supabase.from('products').update({
-            stock_quantity: product.stock_quantity + itemToRemove.quantity
+            stock_quantity: product.stock_quantity + piecesToRestore
           }).eq('id', itemToRemove.product_id);
         }
       }
@@ -490,12 +488,14 @@ const Orders = () => {
     if (!currentItem) return;
     
     const quantityDiff = quantity - currentItem.quantity;
+    const multiplier = getDescriptionMultiplier(currentItem.product_description);
+    const piecesDiff = quantityDiff * multiplier;
     
-    // Update stock (negative diff means more items, so deduct; positive means fewer items, so restore)
+    // Update stock in pieces (positive diff means more items, so deduct; negative means fewer items, so restore)
     const { data: product } = await supabase.from('products').select('stock_quantity').eq('id', currentItem.product_id).single();
     if (product) {
       await supabase.from('products').update({
-        stock_quantity: product.stock_quantity - quantityDiff
+        stock_quantity: product.stock_quantity - piecesDiff
       }).eq('id', currentItem.product_id);
     }
 

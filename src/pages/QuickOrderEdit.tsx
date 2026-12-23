@@ -220,11 +220,7 @@ const QuickOrderEdit = () => {
       return;
     }
 
-    // Deduct stock quantity
-    await supabase.from('products').update({
-      stock_quantity: Math.max(0, product.stock_quantity - 1)
-    }).eq('id', product.id);
-
+    // Insert order item (deduct_stock_trigger in DB automatically deducts quantity * multiplier)
     const { error: insertErr } = await supabase.from('order_items').insert({
       order_id: order.id,
       product_id: product.id,
@@ -254,10 +250,12 @@ const QuickOrderEdit = () => {
       toast.error('فشل في حذف المنتج');
     } else {
       if (itemToRemove) {
+        const multiplier = getDescriptionMultiplier(itemToRemove.product_description);
+        const piecesToRestore = itemToRemove.quantity * multiplier;
         const { data: product } = await supabase.from('products').select('stock_quantity').eq('id', itemToRemove.product_id).single();
         if (product) {
           await supabase.from('products').update({
-            stock_quantity: product.stock_quantity + itemToRemove.quantity
+            stock_quantity: product.stock_quantity + piecesToRestore
           }).eq('id', itemToRemove.product_id);
         }
       }
@@ -272,10 +270,12 @@ const QuickOrderEdit = () => {
     if (!currentItem) return;
 
     const diff = quantity - currentItem.quantity;
+    const multiplier = getDescriptionMultiplier(currentItem.product_description);
+    const piecesDiff = diff * multiplier;
     const { data: product } = await supabase.from('products').select('stock_quantity').eq('id', currentItem.product_id).single();
     if (product) {
       await supabase.from('products').update({
-        stock_quantity: Math.max(0, product.stock_quantity - diff)
+        stock_quantity: Math.max(0, product.stock_quantity - piecesDiff)
       }).eq('id', currentItem.product_id);
     }
 
