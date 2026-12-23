@@ -54,11 +54,11 @@ export const VersionProvider = ({ children }: { children: ReactNode }) => {
 
     setVersions(allVersions);
 
-    // Retrieve from localStorage or default to active row in DB
-    const savedVersionId = localStorage.getItem('babyland_active_version_id');
-    let active = allVersions.find(v => v.id === savedVersionId);
+    // Always prioritize the active version in DB so all devices/browsers stay in sync
+    let active = allVersions.find(v => v.is_active);
     if (!active) {
-      active = allVersions.find(v => v.is_active);
+      const savedVersionId = localStorage.getItem('babyland_active_version_id');
+      active = allVersions.find(v => v.id === savedVersionId);
     }
     if (!active && allVersions.length > 0) {
       active = allVersions[0];

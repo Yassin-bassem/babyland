@@ -19,8 +19,22 @@ const AdminLogin = () => {
     e.preventDefault();
     setLoading(true);
     
-    // Resolve active version ID
-    let activeVersionId = import.meta.env.VITE_ACTIVE_VERSION_ID || localStorage.getItem('babyland_active_version_id');
+    // Resolve active version ID (env lock -> DB is_active -> localStorage -> oldest version)
+    let activeVersionId = import.meta.env.VITE_ACTIVE_VERSION_ID || null;
+    if (!activeVersionId) {
+      const { data: dbActiveVersion } = await supabase
+        .from('versions')
+        .select('id')
+        .eq('is_active', true)
+        .maybeSingle();
+      if (dbActiveVersion?.id) {
+        activeVersionId = dbActiveVersion.id;
+        localStorage.setItem('babyland_active_version_id', activeVersionId);
+      }
+    }
+    if (!activeVersionId) {
+      activeVersionId = localStorage.getItem('babyland_active_version_id');
+    }
     if (!activeVersionId) {
       const { data: defaultVersions } = await supabase
         .from('versions')

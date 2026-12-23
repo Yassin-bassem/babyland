@@ -430,15 +430,16 @@ const Checkout = () => {
     setLoading(true);
 
     try {
-      // Get active version from local storage or DB fallback
-      let versionId = localStorage.getItem('babyland_active_version_id');
-      if (!versionId) {
-        const { data: activeVersion } = await supabase
-          .from('versions')
-          .select('id')
-          .eq('is_active', true)
-          .maybeSingle();
-        versionId = activeVersion?.id || null;
+      // Always get the active version from DB first so orders never go to a stale cached version
+      const { data: activeVersion } = await supabase
+        .from('versions')
+        .select('id')
+        .eq('is_active', true)
+        .maybeSingle();
+
+      let versionId = activeVersion?.id || localStorage.getItem('babyland_active_version_id');
+      if (activeVersion?.id) {
+        localStorage.setItem('babyland_active_version_id', activeVersion.id);
       }
 
       if (!versionId) {
